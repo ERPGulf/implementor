@@ -23,22 +23,20 @@
                             <tr>
                                 <td width="25%" align="center" style="padding:10px 4px;border-right:1px solid #dfe3e7;">
                                     <div style="font-size:11px;color:#6b7580;">Completed today</div>
-                                    <div style="font-size:22px;font-weight:bold;color:#1b6b45;">{{ totals.done_today }}
+                                    <div style="font-size:22px;font-weight:bold;color:#1b6b45;">{{ totals.today }}</div>
+                                </td>
+                                <td width="25%" align="center" style="padding:10px 4px;border-right:1px solid #dfe3e7;">
+                                    <div style="font-size:11px;color:#6b7580;">Yesterday</div>
+                                    <div style="font-size:22px;font-weight:bold;color:#1b6b45;">{{ totals.yesterday }}
                                     </div>
                                 </td>
                                 <td width="25%" align="center" style="padding:10px 4px;border-right:1px solid #dfe3e7;">
-                                    <div style="font-size:11px;color:#6b7580;">In progress</div>
-                                    <div style="font-size:22px;font-weight:bold;color:#1f4e8c;">{{ totals.working }}
-                                    </div>
-                                </td>
-                                <td width="25%" align="center" style="padding:10px 4px;border-right:1px solid #dfe3e7;">
-                                    <div style="font-size:11px;color:#6b7580;">Active</div>
-                                    <div style="font-size:22px;font-weight:bold;">{{ totals.active }}</div>
+                                    <div style="font-size:11px;color:#6b7580;">Last 7 days</div>
+                                    <div style="font-size:22px;font-weight:bold;color:#1b6b45;">{{ totals.week }}</div>
                                 </td>
                                 <td width="25%" align="center" style="padding:10px 4px;">
-                                    <div style="font-size:11px;color:#6b7580;">Overdue</div>
-                                    <div style="font-size:22px;font-weight:bold;color:#a12b2b;">{{ totals.overdue }}
-                                    </div>
+                                    <div style="font-size:11px;color:#6b7580;">Open issues</div>
+                                    <div style="font-size:22px;font-weight:bold;">{{ totals.active }}</div>
                                 </td>
                             </tr>
                         </table>
@@ -51,10 +49,45 @@
                         <table width="100%" cellpadding="0" cellspacing="0"
                             style="background:#f5f6f8;border-left:4px solid {{ '#a12b2b' if e.overdue else '#1f4e8c' }};">
                             <tr>
-                                <td style="padding:10px 12px;">
-                                    <div style="font-size:16px;font-weight:bold;">{{ e.name }}</div>
-                                    <div style="font-size:13px;color:#3d464f;padding-top:3px;">{{ e.summary }}</div>
+                                <td style="padding:9px 12px;font-size:16px;font-weight:bold;">{{ e.name }}</td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+                <tr>
+                    <td>
+                        <table width="100%" cellpadding="0" cellspacing="0">
+                            {% for label, done in [("Today", e.today), ("Yesterday", e.yesterday)] %}
+                            <tr>
+                                <td width="92" valign="top"
+                                    style="padding:6px 0 6px 12px;font-size:13px;color:#6b7580;border-bottom:1px solid #eee;">
+                                    {{ label }}</td>
+                                <td valign="top" style="padding:6px 8px;font-size:13px;border-bottom:1px solid #eee;">{%
+                                    if done %}<b style="color:#1b6b45;">{{ done|length }} completed</b>
+                                    {%- for t in done %}
+                                    <div style="padding-top:3px;"><a href="{{ t.url }}"
+                                            style="color:#1c2126;text-decoration:none;">{{ t.subject }}</a> <span
+                                            style="font-size:11px;color:#6b7580;">{{ t.project }}</span></div>
+                                    {%- endfor %}{% else %}<span style="color:#8a939c;">Nothing completed</span>{% endif
+                                    %}
                                 </td>
+                            </tr>
+                            {% endfor %}
+                            <tr>
+                                <td width="92" valign="top"
+                                    style="padding:6px 0 6px 12px;font-size:13px;color:#6b7580;border-bottom:1px solid #eee;">
+                                    Last 7 days</td>
+                                <td valign="top" style="padding:6px 8px;font-size:13px;border-bottom:1px solid #eee;">{%
+                                    if e.week %}<b style="color:#1b6b45;">{{ e.week }} completed</b>{% else %}<span
+                                        style="color:#8a939c;">Nothing completed</span>{% endif %}</td>
+                            </tr>
+                            <tr>
+                                <td width="92" valign="top"
+                                    style="padding:6px 0 6px 12px;font-size:13px;color:#6b7580;">Open issues</td>
+                                <td valign="top" style="padding:6px 8px;font-size:13px;"><b>{{ e.active }} open</b>{% if
+                                    e.overdue %}, <b style="color:#a12b2b;">{{ e.overdue }} overdue</b>{% endif %}{% if
+                                    e.working %} &middot; {{ e.working }} in progress{% endif %}{% if e.review %}
+                                    &middot; {{ e.review }} pending review{% endif %}</td>
                             </tr>
                         </table>
                     </td>
@@ -62,21 +95,9 @@
                 <tr>
                     <td>
                         <table width="100%" cellpadding="0" cellspacing="0" style="font-size:13px;">
-                            {%- for t in e.completed %}
-                            <tr>
-                                <td style="padding:7px 8px 7px 12px;border-bottom:1px solid #eee;"><a href="{{ t.url }}"
-                                        style="color:#1c2126;text-decoration:none;">{{ t.subject }}</a>
-                                    <div style="font-size:11px;color:#6b7580;">{{ t.project }}</div>
-                                </td>
-                                <td width="110" style="padding:7px 4px;border-bottom:1px solid #eee;"><span
-                                        style="font-size:11px;padding:2px 6px;border-radius:3px;background:#e2f3ea;color:#1b6b45;">Done
-                                        today</span></td>
-                                <td width="70" style="padding:7px 4px;border-bottom:1px solid #eee;"></td>
-                            </tr>
-                            {%- endfor %}
                             {%- for t in e.tasks %}
                             <tr>
-                                <td style="padding:7px 8px 7px 12px;border-bottom:1px solid #eee;"><a href="{{ t.url }}"
+                                <td style="padding:7px 8px 7px 24px;border-bottom:1px solid #eee;"><a href="{{ t.url }}"
                                         style="color:#1c2126;text-decoration:none;">{{ t.subject }}</a>
                                     <div style="font-size:11px;color:#6b7580;">{{ t.project }}{% if t.priority in
                                         ("Urgent", "High") %} &middot; <b style="color:#a12b2b;">{{ t.priority }}</b>{%
@@ -93,7 +114,7 @@
                             {% endfor %}
                             {% if e.more %}
                             <tr>
-                                <td colspan="3" style="padding:7px 12px;font-size:12px;color:#6b7580;"><a
+                                <td colspan="3" style="padding:7px 24px;font-size:12px;color:#6b7580;"><a
                                         href="{{ e.more_url }}" style="color:#1f4e8c;">and {{ e.more }} more active
                                         task{{ "s" if e.more != 1 else "" }}</a></td>
                             </tr>
@@ -104,8 +125,8 @@
                 {% endfor %}
 
                 <tr>
-                    <td style="padding:22px 0 8px 0;font-size:11px;color:#8a939c;">Shows tasks still active and tasks
-                        completed today. Older completed tasks are left out.</td>
+                    <td style="padding:22px 0 8px 0;font-size:11px;color:#8a939c;">Completed counts use each task's
+                        completion date. Last 7 days includes today.</td>
                 </tr>
             </table>
         </td>

@@ -508,7 +508,10 @@ def _build_daily_summary(tasks, full_names, on_date, base_url=""):
     from urllib.parse import quote
     from frappe.utils import getdate, formatdate
 
+    from datetime import timedelta
     on_date = getdate(on_date)
+    yesterday = on_date - timedelta(days=1)
+    week_start = on_date - timedelta(days=6)
     groups = {}
 
     for t in tasks:
@@ -519,7 +522,7 @@ def _build_daily_summary(tasks, full_names, on_date, base_url=""):
         completed_on = t.get("completed_on")
         if status == "Completed":
             done_day = getdate(completed_on) if completed_on else getdate(t.get("modified"))
-            if done_day != on_date:
+            if not (week_start <= done_day <= on_date):
                 continue
 
         due = t.get("imp_deadline") or t.get("exp_end_date")
@@ -531,7 +534,7 @@ def _build_daily_summary(tasks, full_names, on_date, base_url=""):
         g = groups.setdefault(user, {
             "user": user,
             "name": full_names.get(user) or user or "Unassigned",
-            "tasks": [], "completed": [],
+            "tasks": [], "today": [], "yesterday": [], "week": 0,
             "active": 0, "open": 0, "working": 0, "review": 0, "overdue": 0,
         })
 
@@ -549,7 +552,11 @@ def _build_daily_summary(tasks, full_names, on_date, base_url=""):
         }
 
         if not active:
-            g["completed"].append(row)
+            g["week"] += 1
+            if done_day == on_date:
+                g["today"].append(row)
+            elif done_day == yesterday:
+                g["yesterday"].append(row)
             continue
 
         g["tasks"].append(row)
@@ -571,7 +578,7 @@ def _build_daily_summary(tasks, full_names, on_date, base_url=""):
             0 if r["status"] == "Working" else 1,
             str(r["_due"] or "9999"),
         ))
-        g["done_today"] = len(g["completed"])
+        g["done_today"] = len(g["today"])
         g["more"] = max(0, len(g["tasks"]) - DAILY_SUMMARY_MAX_ROWS)
         g["tasks"] = g["tasks"][:DAILY_SUMMARY_MAX_ROWS]
         g["more_url"] = (
@@ -609,7 +616,9 @@ def _build_daily_summary(tasks, full_names, on_date, base_url=""):
         "working": sum(g["working"] for g in employees),
         "review": sum(g["review"] for g in employees),
         "overdue": sum(g["overdue"] for g in employees),
-        "done_today": sum(g["done_today"] for g in employees),
+        "today": sum(len(g["today"]) for g in employees),
+        "yesterday": sum(len(g["yesterday"]) for g in employees),
+        "week": sum(g["week"] for g in employees),
         "employees": len([g for g in employees if g["user"]]),
     }
     return {
@@ -617,6 +626,43 @@ def _build_daily_summary(tasks, full_names, on_date, base_url=""):
         "totals": totals,
         "employees": employees,
     }
+
+
+def _get_task_activity(on_date):
+    """Users with any task activity on on_date / the day before.
+
+    Activity = created, edited or completed a task, changed its status,
+    commented on a task, or wrote a Wall Post.
+    Returns {"today": set(users), "yesterday": set(users)}.
+    """
+    from datetime import timedelta
+    from frappe.utils import getdate
+
+    on_date = getdate(on_date)
+    yesterday = on_date - timedelta(days=1)
+    start = f"{yesterday} 00:00:00"
+    seen = {on_date: set(), yesterday: set()}
+
+    def mark(rows, user_field, date_field):
+        for r in rows:
+            user, when = r.get(user_field), r.get(date_field)
+            if user and when and getdate(when) in seen:
+                seen[getdate(when)].add(user)
+
+    mark(frappe.get_all("Task", filters={"creation": [">=", start]},
+        fields=["owner", "creation"]), "owner", "creation")
+    mark(frappe.get_all("Task", filters={"modified": [">=", start]},
+        fields=["modified_by", "modified"]), "modified_by", "modified")
+    mark(frappe.get_all("Task", filters={"completed_on": [">=", yesterday]},
+        fields=["completed_by", "completed_on"]), "completed_by", "completed_on")
+    mark(frappe.get_all("Version", filters={"ref_doctype": "Task", "creation": [">=", start]},
+        fields=["owner", "creation"]), "owner", "creation")
+    mark(frappe.get_all("Comment", filters={"reference_doctype": "Task", "creation": [">=", start]},
+        fields=["owner", "creation"]), "owner", "creation")
+    mark(frappe.get_all("Wall Post", filters={"posted_on": [">=", start]},
+        fields=["user", "posted_on"]), "user", "posted_on")
+
+    return {"today": seen[on_date], "yesterday": seen[yesterday]}
 
 
 def send_daily_task_summary():
@@ -644,6 +690,15 @@ def send_daily_task_summary():
     } if users else {}
 
     context = _build_daily_summary(tasks, full_names, today(), get_url())
+
+    activity = _get_task_activity(today())
+    staff = [e for e in context["employees"] if e["user"]]
+    context["not_reported_today"] = [
+        e["name"] for e in staff if not e["today"] and e["user"] not in activity["today"]
+    ]
+    context["not_reported_yesterday"] = [
+        e["name"] for e in staff if not e["yesterday"] and e["user"] not in activity["yesterday"]
+    ]
 
     try:
         message = frappe.render_template("templates/emails/daily_task_summary.html", context)
