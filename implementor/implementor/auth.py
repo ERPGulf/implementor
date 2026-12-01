@@ -490,9 +490,170 @@ def _send_summary(period_label, recipients_field, template_field):
     frappe.log_error(f"DEBUG: {period_label} summary PDF sent successfully")
 
 
+DAILY_SUMMARY_MAX_ROWS = 10  # per employee; keeps the email under Gmail's clipping limit
+_SUMMARY_PRIORITY_ORDER = {"Urgent": 0, "High": 1, "Medium": 2, "Low": 3}
+_SUMMARY_INACTIVE = ("Completed", "Cancelled", "Template")
+
+
+def _plural(count, word):
+    return f"{count} {word}" if count == 1 else f"{count} {word}s"
+
+
+def _build_daily_summary(tasks, full_names, on_date, base_url=""):
+    """Group tasks by employee for the daily email.
+
+    Lists only what matters for the day: tasks still active, plus tasks
+    completed on on_date. Returns {"report_date", "totals", "employees"}.
+    """
+    from urllib.parse import quote
+    from frappe.utils import getdate, formatdate
+
+    on_date = getdate(on_date)
+    groups = {}
+
+    for t in tasks:
+        status = t.get("status") or "Open"
+        if status in ("Cancelled", "Template"):
+            continue
+
+        completed_on = t.get("completed_on")
+        if status == "Completed":
+            done_day = getdate(completed_on) if completed_on else getdate(t.get("modified"))
+            if done_day != on_date:
+                continue
+
+        due = t.get("imp_deadline") or t.get("exp_end_date")
+        due = getdate(due) if due else None
+        active = status not in _SUMMARY_INACTIVE
+        overdue = active and (status == "Overdue" or bool(due and due < on_date))
+
+        user = t.get("custom_division_lead") or ""
+        g = groups.setdefault(user, {
+            "user": user,
+            "name": full_names.get(user) or user or "Unassigned",
+            "tasks": [], "completed": [],
+            "active": 0, "open": 0, "working": 0, "review": 0, "overdue": 0,
+        })
+
+        row = {
+            "name": t.get("name"),
+            "subject": (t.get("subject") or "").strip(),
+            "project": t.get("project_name") or t.get("project") or "No Project",
+            "status": "Overdue" if overdue else status,
+            "priority": t.get("priority") or "Low",
+            "due": formatdate(due, "d MMM") if due else "",
+            "days_late": (on_date - due).days if (overdue and due) else 0,
+            "overdue": overdue,
+            "url": f"{base_url}/app/task/{t.get('name')}",
+            "_due": due,
+        }
+
+        if not active:
+            g["completed"].append(row)
+            continue
+
+        g["tasks"].append(row)
+        g["active"] += 1
+        if overdue:
+            g["overdue"] += 1
+        if status == "Working":
+            g["working"] += 1
+        elif status == "Pending Review":
+            g["review"] += 1
+        else:
+            g["open"] += 1
+
+    employees = []
+    for g in groups.values():
+        g["tasks"].sort(key=lambda r: (
+            0 if r["overdue"] else 1,
+            _SUMMARY_PRIORITY_ORDER.get(r["priority"], 9),
+            0 if r["status"] == "Working" else 1,
+            str(r["_due"] or "9999"),
+        ))
+        g["done_today"] = len(g["completed"])
+        g["more"] = max(0, len(g["tasks"]) - DAILY_SUMMARY_MAX_ROWS)
+        g["tasks"] = g["tasks"][:DAILY_SUMMARY_MAX_ROWS]
+        g["more_url"] = (
+            f"{base_url}/app/task?custom_division_lead="
+            + (quote(g["user"]) if g["user"] else quote('["is","not set"]'))
+            + "&status=" + quote('["not in",["Completed","Cancelled","Template"]]')
+        )
+
+        parts = []
+        if g["done_today"]:
+            parts.append(f"Completed {_plural(g['done_today'], 'task')} today.")
+        else:
+            parts.append("Nothing completed today.")
+        if g["active"]:
+            split = []
+            if g["working"]:
+                split.append(f"{g['working']} in progress")
+            if g["review"]:
+                split.append(f"{g['review']} pending review")
+            if g["open"]:
+                split.append(f"{g['open']} not started")
+            parts.append(f"{_plural(g['active'], 'task')} still active ({', '.join(split)}).")
+        else:
+            parts.append("No active tasks.")
+        if g["overdue"]:
+            parts.append(f"{_plural(g['overdue'], 'task')} overdue.")
+        g["summary"] = " ".join(parts)
+        employees.append(g)
+
+    # Named employees A-Z, the Unassigned bucket last
+    employees.sort(key=lambda g: (g["user"] == "", g["name"].lower()))
+
+    totals = {
+        "active": sum(g["active"] for g in employees),
+        "working": sum(g["working"] for g in employees),
+        "review": sum(g["review"] for g in employees),
+        "overdue": sum(g["overdue"] for g in employees),
+        "done_today": sum(g["done_today"] for g in employees),
+        "employees": len([g for g in employees if g["user"]]),
+    }
+    return {
+        "report_date": formatdate(on_date, "EEEE, d MMMM yyyy"),
+        "totals": totals,
+        "employees": employees,
+    }
+
+
 def send_daily_task_summary():
-    """Send daily task summary as a PDF attachment"""
-    _send_summary("daily", "recipient_for_daily_task_summary", "daily_summary_template")
+    """Send the daily task summary in the email body, one section per employee"""
+    settings = frappe.get_single("Implementor Settings")
+
+    recipient_users = [row.user for row in settings.get("recipient_for_daily_task_summary") or []]
+    recipients = _get_recipients(recipient_users)
+    if not recipients:
+        frappe.log_error(title="daily summary", message="No recipients configured for daily task summary")
+        return
+
+    tasks = frappe.get_all(
+        "Task",
+        fields=[
+            "name", "subject", "project", "project.project_name as project_name",
+            "custom_division_lead", "status", "priority",
+            "completed_on", "imp_deadline", "exp_end_date", "modified",
+        ],
+    )
+    users = {t.get("custom_division_lead") for t in tasks if t.get("custom_division_lead")}
+    full_names = {
+        u.name: u.full_name
+        for u in frappe.get_all("User", filters={"name": ["in", list(users)]}, fields=["name", "full_name"])
+    } if users else {}
+
+    context = _build_daily_summary(tasks, full_names, today(), get_url())
+
+    try:
+        message = frappe.render_template("templates/emails/daily_task_summary.html", context)
+        frappe.sendmail(
+            recipients=recipients,
+            subject=f"Daily Task Summary - {context['report_date']}",
+            message=message,
+        )
+    except Exception:
+        frappe.log_error(title="daily summary email failed", message=frappe.get_traceback())
 
 
 def send_weekly_task_summary():
