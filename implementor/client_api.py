@@ -1465,9 +1465,10 @@ def get_ticket(ticket=None, customer=None):
 
     assigned, hours, progress = [], None, None
     if t.converted_task:
-        task = frappe.db.get_value("Task", t.converted_task, ["_assign", "imp_doing", "imp_actual_hours", "progress"], as_dict=True)
+        task = frappe.db.get_value("Task", t.converted_task, ["_assign", "imp_doing", "custom_division_lead", "imp_actual_hours", "progress"], as_dict=True)
         if task:
-            users = _parse_assign(task._assign) or ([task.imp_doing] if task.imp_doing else [])
+            lead = task.imp_doing or task.custom_division_lead
+            users = _parse_assign(task._assign) or ([lead] if lead else [])
             assigned = [_full_name(u) for u in users]
             hours, progress = task.imp_actual_hours, task.progress
 
@@ -1531,8 +1532,8 @@ def create_ticket(subject=None, description=None, ticket_type=None, priority=Non
     ctx = _ctx(customer)
     if not (subject or "").strip():
         _fail(_("Subject is required"), "missing_parameter")
-    if project:
-        _check_project(ctx, project)
+    _require(project=project)
+    _check_project(ctx, project)
     if server:
         _check_server(ctx, server)
 

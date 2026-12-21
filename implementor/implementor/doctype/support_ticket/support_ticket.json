@@ -33,16 +33,21 @@
    "label": "Subject"
   },
   {
+   "description": "Filled from the project.",
+   "fetch_from": "project.customer",
    "fieldname": "customer",
    "fieldtype": "Link",
    "label": "Customer",
-   "options": "Customer"
+   "options": "Customer",
+   "read_only": 1
   },
   {
    "fieldname": "project",
    "fieldtype": "Link",
+   "in_list_view": 1,
    "label": "Project",
-   "options": "Project"
+   "options": "Project",
+   "reqd": 1
   },
   {
    "fieldname": "server",
@@ -56,6 +61,7 @@
    "label": "Module"
   },
   {
+   "description": "The client user this ticket is for. They see it in the app and get its updates.",
    "fieldname": "raised_by",
    "fieldtype": "Link",
    "label": "Raised By",
@@ -76,6 +82,7 @@
   {
    "default": "New",
    "fieldname": "status",
+   "no_copy": 1,
    "fieldtype": "Select",
    "label": "Status",
    "options": "New\nTriaged\nIn Progress\nWaiting on Client\nResolved\nClosed"
@@ -87,6 +94,7 @@
   },
   {
    "fieldname": "converted_task",
+   "no_copy": 1,
    "fieldtype": "Link",
    "label": "Converted Task",
    "options": "Task",
@@ -99,23 +107,26 @@
   },
   {
    "fieldname": "resolution_notes",
+   "no_copy": 1,
    "fieldtype": "Text",
    "label": "Resolution Notes"
   },
   {
+   "collapsible": 1,
    "fieldname": "client_feedback_section",
    "fieldtype": "Section Break",
-   "label": "Client Feedback",
-   "collapsible": 1
+   "label": "Client Feedback"
   },
   {
    "fieldname": "rating_overall",
+   "no_copy": 1,
    "fieldtype": "Rating",
    "label": "Overall Rating",
    "read_only": 1
   },
   {
    "fieldname": "rating_quality",
+   "no_copy": 1,
    "fieldtype": "Rating",
    "label": "Fix Quality",
    "read_only": 1
@@ -126,12 +137,14 @@
   },
   {
    "fieldname": "rating_communication",
+   "no_copy": 1,
    "fieldtype": "Rating",
    "label": "Communication",
    "read_only": 1
   },
   {
    "fieldname": "rating_response_time",
+   "no_copy": 1,
    "fieldtype": "Rating",
    "label": "Response Time",
    "read_only": 1
@@ -139,8 +152,9 @@
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2026-11-11 12:00:00.000000",
+ "modified": "2026-12-21 09:15:03.989726",
  "modified_by": "Administrator",
  "module": "Implementor",
  "name": "Support Ticket",

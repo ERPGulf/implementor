@@ -162,7 +162,8 @@ has_permission = {
 # Hook on document methods and events
 doc_events = {
     "Task": {
-        "validate": "implementor.api.validate"
+        "validate": "implementor.api.validate",
+        "on_update": "implementor.ticket_tasks.on_task_update",
     },
     "ToDo": {
         "validate": [
@@ -170,6 +171,7 @@ doc_events = {
             "implementor.client_api.validate_todo",
         ],
         "on_update": "implementor.client_notifications.on_todo_update",
+        "after_insert": "implementor.ticket_tasks.on_todo_insert",
     },
     "Project": {
         "before_save": [
@@ -182,7 +184,10 @@ doc_events = {
         "on_update": "implementor.client_api.sync_employee_token",
     },
     "Support Ticket": {
-        "on_update": "implementor.client_notifications.on_ticket_update",
+        "on_update": [
+            "implementor.client_notifications.on_ticket_update",
+            "implementor.ticket_tasks.on_ticket_update",
+        ],
     },
     "Comment": {
         "after_insert": "implementor.client_notifications.on_comment_insert",
