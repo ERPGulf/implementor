@@ -3202,7 +3202,7 @@
   "modified": "2026-10-16 11:26:23.193972",
   "module": "Implementor",
   "name": "Task-custom_source_ticket",
-  "no_copy": 0,
+  "no_copy": 1,
   "non_negative": 0,
   "options": "Support Ticket",
   "permlevel": 0,

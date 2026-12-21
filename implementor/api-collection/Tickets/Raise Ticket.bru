@@ -65,7 +65,7 @@ docs {
   | `description` | string | no | `...` | Defaults to empty. |
   | `ticket_type` | string | no | `bug` | A `value` from **Raise Ticket Form**: `bug`, `support`, `feature_request`, `training_request`, `question`. Default `support`. The desk label (e.g. `Bug`) is still accepted for older builds. |
   | `priority` | string | no | `low` | A `value` from **Raise Ticket Form**: `emergency`, `urgent`, `normal`, `low`. Default `normal`. The label is still accepted. |
-  | `project` | string | no | `PROJ-0029` | A `name` from **Raise Ticket Form** `projects`. The project manager is notified. |
+  | `project` | string | yes | `PROJ-0029` | A `name` from **Raise Ticket Form** `projects`. The project manager is notified. |
   | `module` | string | no | `Accounting` | Saved on the ticket and returned as `module`. Also written into the description as `Module: …` for older app builds. |
   | `reference` | string | no |  | Screen or document. Written into the description as `Screen or document: …`. |
   | `server` | string | no | `s6qivo97hn` | A server `name` from Servers, when the ticket is about a hosted server. Must be one of the client's servers. Returned as `server` / `server_name`. Disabled by default. |
@@ -100,7 +100,9 @@ docs {
   - **403 `no_client_linked`:** the signed-in user is not linked to any client company.
   - **403 `not_permitted`:** `project` or `server` is unknown or belongs to another client, or `customer` was sent for a company the user is not linked to.
   - **404 `not_found`:** `customer` was sent and does not exist.
-  - **417 `missing_parameter`:** `subject` missing or blank.
+  - **417 `missing_parameter`:** `subject` or `project` missing or blank.
+
+  **After the ticket is raised:** when staff assign it to someone, a Task is created from it automatically and the status moves to `in_progress` (the client gets a `ticket_status_changed` push). **Ticket status** then shows that person in `assigned_to`, with the Task's `progress` and hours.
   - **417 `invalid_ticket_type`:** `ticket_type` is not one of the form options.
   - **417 `invalid_priority`:** `priority` is not one of the form options.
 
