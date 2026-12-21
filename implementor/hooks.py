@@ -170,7 +170,10 @@ doc_events = {
             "implementor.api.validate",
             "implementor.client_api.validate_todo",
         ],
-        "on_update": "implementor.client_notifications.on_todo_update",
+        "on_update": [
+            "implementor.client_notifications.on_todo_update",
+            "implementor.ticket_tasks.on_todo_update",
+        ],
         "after_insert": "implementor.ticket_tasks.on_todo_insert",
     },
     "Project": {

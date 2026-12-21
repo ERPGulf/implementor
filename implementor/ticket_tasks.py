@@ -3,11 +3,13 @@
 Assigning in Desk ("Assign To" on the ticket) inserts a ToDo pointing at the ticket; the ticket
 itself is not saved, so the hook sits on ToDo after_insert. The first assignment creates the Task
 (assignee = custom_division_lead, the board's "assigned to") and links it back through
-Support Ticket.converted_task and Task.imp_source_ticket. Later assignments leave the Task alone.
+Support Ticket.converted_task and Task.imp_source_ticket. Later assignments don't create another
+Task; if the lead has been removed from the ticket, the Task moves to the person still assigned.
 
 After that:
 - Ticket -> Task: when the coordinator changes subject, description, priority, module, SLA or Raised By on the
-  ticket, the same field is updated on the Task. Closing the ticket completes the Task.
+  ticket, the same field is updated on the Task. Closing the ticket completes the Task; reopening a
+  Resolved ticket reopens a Completed Task (status Working).
 - Task -> Ticket: when the developer completes the Task, the ticket moves to Resolved (the client
   gets the ticket_resolved push).
 Only fields that changed on the ticket are copied, so the developer's own edits to other Task
@@ -15,6 +17,7 @@ fields are kept.
 """
 
 import frappe
+from frappe import _
 from frappe.utils import escape_html, getdate
 
 # Support Ticket.priority -> Task.priority
@@ -32,12 +35,47 @@ def _task_description(t):
 
 
 def on_todo_insert(doc, method=None):
-    """ToDo after_insert: create the Task for a Support Ticket on its first assignment."""
+    """ToDo after_insert: create the Task for a Support Ticket on its first assignment; on a later
+    assignment, hand the Task to the new person if the current lead is no longer assigned."""
     if doc.reference_type != "Support Ticket" or not doc.reference_name or not doc.allocated_to:
         return
     if doc.status != "Open":
         return
-    create_task_from_ticket(doc.reference_name, doc.allocated_to, doc.assigned_by or frappe.session.user)
+    if not create_task_from_ticket(doc.reference_name, doc.allocated_to, doc.assigned_by or frappe.session.user):
+        sync_task_lead(doc.reference_name, preferred=doc.allocated_to)
+
+
+def on_todo_update(doc, method=None):
+    """ToDo on_update: when someone is removed from a ticket (ToDo cancelled) and they were the Task's
+    lead, hand the Task to another person still assigned to the ticket."""
+    if doc.reference_type != "Support Ticket" or not doc.reference_name:
+        return
+    if doc.status == "Cancelled" and doc.has_value_changed("status"):
+        sync_task_lead(doc.reference_name)
+
+
+def sync_task_lead(ticket, preferred=None):
+    """Keep Task.custom_division_lead on someone with an open assignment on the ticket.
+    Nothing changes while the current lead is still assigned, or when nobody is assigned at all."""
+    task_name = frappe.db.get_value("Support Ticket", ticket, "converted_task")
+    if not task_name or not frappe.db.exists("Task", task_name):
+        return
+    assigned = frappe.get_all(
+        "ToDo",
+        filters={"reference_type": "Support Ticket", "reference_name": ticket, "status": "Open"},
+        pluck="allocated_to",
+        order_by="creation desc",
+    )
+    lead = frappe.db.get_value("Task", task_name, "custom_division_lead")
+    if not assigned or lead in assigned:
+        return
+    task = frappe.get_doc("Task", task_name)
+    task.custom_division_lead = preferred if preferred in assigned else assigned[0]
+    frappe.flags.in_ticket_task_sync = True
+    try:
+        task.save(ignore_permissions=True)
+    finally:
+        frappe.flags.in_ticket_task_sync = False
 
 
 def create_task_from_ticket(ticket, assignee, assigned_by=None):
@@ -45,6 +83,16 @@ def create_task_from_ticket(ticket, assignee, assigned_by=None):
     t = frappe.get_doc("Support Ticket", ticket)
     if t.converted_task and frappe.db.exists("Task", t.converted_task):
         return None
+
+    if t.project:
+        closed, title = frappe.db.get_value("Project", t.project, ["custom_close_project", "project_name"]) or (0, None)
+        if closed:
+            frappe.throw(
+                _("Project {0} is closed. Reopen it before assigning this ticket.").format(
+                    frappe.bold(title or t.project)
+                ),
+                title=_("Project closed"),
+            )
 
     task = frappe.get_doc({
         "doctype": "Task",
@@ -103,6 +151,12 @@ def on_ticket_update(doc, method=None):
     task = frappe.get_doc("Task", doc.converted_task)
     if changed("status") and doc.status == "Closed" and task.status not in _DONE_TASK:
         updates["status"] = "Completed"
+    elif (
+        changed("status") and before.status == "Resolved" and doc.status in _OPEN_TICKET
+        and task.status == "Completed"
+    ):
+        # ticket reopened (e.g. the fix didn't work): reopen the Task; completing it again resolves the ticket
+        updates["status"] = "Working"
     if not updates:
         return
 
