@@ -46,8 +46,7 @@
    "fieldtype": "Link",
    "in_list_view": 1,
    "label": "Project",
-   "options": "Project",
-   "reqd": 1
+   "options": "Project"
   },
   {
    "fieldname": "server",
@@ -82,9 +81,9 @@
   {
    "default": "New",
    "fieldname": "status",
-   "no_copy": 1,
    "fieldtype": "Select",
    "label": "Status",
+   "no_copy": 1,
    "options": "New\nTriaged\nIn Progress\nWaiting on Client\nResolved\nClosed"
   },
   {
@@ -94,9 +93,9 @@
   },
   {
    "fieldname": "converted_task",
-   "no_copy": 1,
    "fieldtype": "Link",
    "label": "Converted Task",
+   "no_copy": 1,
    "options": "Task",
    "read_only": 1
   },
@@ -107,9 +106,9 @@
   },
   {
    "fieldname": "resolution_notes",
-   "no_copy": 1,
    "fieldtype": "Text",
-   "label": "Resolution Notes"
+   "label": "Resolution Notes",
+   "no_copy": 1
   },
   {
    "collapsible": 1,
@@ -119,16 +118,16 @@
   },
   {
    "fieldname": "rating_overall",
-   "no_copy": 1,
    "fieldtype": "Rating",
    "label": "Overall Rating",
+   "no_copy": 1,
    "read_only": 1
   },
   {
    "fieldname": "rating_quality",
-   "no_copy": 1,
    "fieldtype": "Rating",
    "label": "Fix Quality",
+   "no_copy": 1,
    "read_only": 1
   },
   {
@@ -137,16 +136,16 @@
   },
   {
    "fieldname": "rating_communication",
-   "no_copy": 1,
    "fieldtype": "Rating",
    "label": "Communication",
+   "no_copy": 1,
    "read_only": 1
   },
   {
    "fieldname": "rating_response_time",
-   "no_copy": 1,
    "fieldtype": "Rating",
    "label": "Response Time",
+   "no_copy": 1,
    "read_only": 1
   }
  ],
@@ -154,7 +153,7 @@
  "index_web_pages_for_search": 1,
  "link_display_mode": "Search",
  "links": [],
- "modified": "2026-12-21 09:15:03.989726",
+ "modified": "2026-12-21 13:21:53.623603",
  "modified_by": "Administrator",
  "module": "Implementor",
  "name": "Support Ticket",

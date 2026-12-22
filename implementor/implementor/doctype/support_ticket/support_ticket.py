@@ -40,7 +40,7 @@ class SupportTicket(Document):
 def client_user_query(doctype, txt, searchfield, start, page_len, filters):
 	"""Raised By dropdown: client users (Client Admin / Client User) linked to the customer through Contact."""
 	from implementor.client_notifications import _client_users
-
+	frappe.has_permission("Support Ticket", "read")
 	customer = (filters or {}).get("customer")
 	if not customer:
 		return []
